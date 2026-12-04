@@ -76,6 +76,35 @@ try {
         }
     }
 
+    if (!function_exists('sendProviderIdApprovalEmail')) {
+        function sendProviderIdApprovalEmail($pdo, int $providerId): void {
+            if ($providerId <= 0) return;
+            try {
+                if (file_exists(__DIR__ . '/common/ApiBridge.php')) {
+                    require_once __DIR__ . '/common/ApiBridge.php';
+                }
+                if (class_exists('\\Frontend\\ApiBridge') && function_exists('curl_init')) {
+                    $url = rtrim(\Frontend\ApiBridge::getApiBaseUrl(), '/') . '/dealer-auth-api.php';
+                    $ch = curl_init($url);
+                    curl_setopt_array($ch, [
+                        CURLOPT_POST => true,
+                        CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_POSTFIELDS => http_build_query([
+                            'action' => 'send_verification_approved_email',
+                            'provider_id' => $providerId,
+                        ]),
+                        CURLOPT_TIMEOUT => 6,
+                        CURLOPT_CONNECTTIMEOUT => 3,
+                    ]);
+                    @curl_exec($ch);
+                    @curl_close($ch);
+                }
+            } catch (\Throwable $e) {
+                error_log('[ApprovalEmail] ' . $e->getMessage());
+            }
+        }
+    }
+
     // Auto-heal id_verifications schema if verification_id lacks AUTO_INCREMENT / Primary Key
     try {
         $chk = $pdo->query("SHOW COLUMNS FROM `id_verifications` WHERE `Field` = 'verification_id'")->fetch(PDO::FETCH_ASSOC);
@@ -478,6 +507,7 @@ try {
                             'Your Provider ID Verification is approved! You can now add services and go online.',
                             ['type' => 'verification_approved', 'actionTab' => 'services']
                         );
+                        sendProviderIdApprovalEmail($pdo, $dealer_id);
                     }
                     header('Content-Type: application/json');
                     echo json_encode(['ok' => true, 'message' => "Service provider successfully " . ($new_status === 'approved' ? 'approved' : 'rejected') . "!"]);
@@ -942,6 +972,7 @@ try {
                                 'Your Provider ID Verification is approved! You can now add services and go online.',
                                 ['type' => 'verification_approved', 'actionTab' => 'services']
                             );
+                            sendProviderIdApprovalEmail($pdo, $dealer_id);
                         }
                         header('Content-Type: application/json');
                         echo json_encode(['ok' => true, 'message' => "Service provider successfully " . ($new_status === 'approved' ? 'approved' : 'rejected') . "!"]);
@@ -1023,6 +1054,7 @@ try {
                                 'Your Provider ID Verification is approved! You can now add services and go online.',
                                 ['type' => 'verification_approved', 'actionTab' => 'services']
                             );
+                            sendProviderIdApprovalEmail($pdo, (int)$uid);
                         } else {
                             $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ? WHERE id = ?")->execute([$status_input, $uid]);
                         }
