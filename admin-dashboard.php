@@ -33,6 +33,49 @@ if ($dbConfigPath) {
 try {
     $pdo = Database::connect();
 
+    if (!function_exists('sendProviderApprovalPush')) {
+        function sendProviderApprovalPush($pdo, int $providerId, string $title, string $body, array $data = []): void {
+            if ($providerId <= 0 || !$pdo) return;
+            try {
+                $chk = $pdo->query("SHOW COLUMNS FROM `serveasy-providers` LIKE 'expo_push_token'");
+                if (!$chk || !$chk->fetch()) return;
+
+                $stmt = $pdo->prepare("SELECT expo_push_token FROM `serveasy-providers` WHERE id = ? LIMIT 1");
+                $stmt->execute([$providerId]);
+                $token = trim((string)($stmt->fetchColumn() ?: ''));
+                if ($token === '' || (strpos($token, 'ExponentPushToken[') !== 0 && strpos($token, 'ExpoPushToken[') !== 0)) {
+                    return;
+                }
+                if (!function_exists('curl_init')) return;
+
+                $payload = json_encode([[
+                    'to' => $token,
+                    'sound' => 'default',
+                    'title' => $title,
+                    'body' => $body,
+                    'priority' => 'high',
+                    'channelId' => 'profile-reminders',
+                    'data' => $data,
+                ]]);
+                if ($payload === false) return;
+
+                $ch = curl_init('https://exp.host/--/api/v2/push/send');
+                curl_setopt_array($ch, [
+                    CURLOPT_POST => true,
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json'],
+                    CURLOPT_POSTFIELDS => $payload,
+                    CURLOPT_TIMEOUT => 5,
+                    CURLOPT_CONNECTTIMEOUT => 3,
+                ]);
+                @curl_exec($ch);
+                @curl_close($ch);
+            } catch (\Throwable $e) {
+                error_log('[ApprovalPush] ' . $e->getMessage());
+            }
+        }
+    }
+
     // Auto-heal id_verifications schema if verification_id lacks AUTO_INCREMENT / Primary Key
     try {
         $chk = $pdo->query("SHOW COLUMNS FROM `id_verifications` WHERE `Field` = 'verification_id'")->fetch(PDO::FETCH_ASSOC);
@@ -426,6 +469,15 @@ try {
                     $v_id = $v_check->fetchColumn();
                     if ($v_id) {
                         $pdo->prepare("UPDATE id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
+                    }
+                    if ($new_status === 'approved') {
+                        sendProviderApprovalPush(
+                            $pdo,
+                            $dealer_id,
+                            '✅ ID Verification Approved!',
+                            'Your Provider ID Verification is approved! You can now add services and go online.',
+                            ['type' => 'verification_approved', 'actionTab' => 'services']
+                        );
                     }
                     header('Content-Type: application/json');
                     echo json_encode(['ok' => true, 'message' => "Service provider successfully " . ($new_status === 'approved' ? 'approved' : 'rejected') . "!"]);
@@ -882,6 +934,15 @@ try {
                         if ($v_id) {
                             $pdo->prepare("UPDATE id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
                         }
+                        if ($new_status === 'approved') {
+                            sendProviderApprovalPush(
+                                $pdo,
+                                $dealer_id,
+                                '✅ ID Verification Approved!',
+                                'Your Provider ID Verification is approved! You can now add services and go online.',
+                                ['type' => 'verification_approved', 'actionTab' => 'services']
+                            );
+                        }
                         header('Content-Type: application/json');
                         echo json_encode(['ok' => true, 'message' => "Service provider successfully " . ($new_status === 'approved' ? 'approved' : 'rejected') . "!"]);
                         exit();
@@ -953,7 +1014,18 @@ try {
                     $u_stmt->execute([$v_id]);
                     $uid = $u_stmt->fetchColumn();
                     if ($uid) {
-                        $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ? WHERE id = ?")->execute([$status_input, $uid]);
+                        if ($status_input === 'approved') {
+                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ?, is_active = 1 WHERE id = ?")->execute([$status_input, $uid]);
+                            sendProviderApprovalPush(
+                                $pdo,
+                                (int)$uid,
+                                '✅ ID Verification Approved!',
+                                'Your Provider ID Verification is approved! You can now add services and go online.',
+                                ['type' => 'verification_approved', 'actionTab' => 'services']
+                            );
+                        } else {
+                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ? WHERE id = ?")->execute([$status_input, $uid]);
+                        }
                     }
                     
                     header('Content-Type: application/json');
