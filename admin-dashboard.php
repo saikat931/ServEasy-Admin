@@ -37,10 +37,10 @@ try {
         function sendProviderApprovalPush($pdo, int $providerId, string $title, string $body, array $data = []): void {
             if ($providerId <= 0 || !$pdo) return;
             try {
-                $chk = $pdo->query("SHOW COLUMNS FROM `serveasy-providers` LIKE 'expo_push_token'");
+                $chk = $pdo->query("SHOW COLUMNS FROM `provider_accounts` LIKE 'expo_push_token'");
                 if (!$chk || !$chk->fetch()) return;
 
-                $stmt = $pdo->prepare("SELECT expo_push_token FROM `serveasy-providers` WHERE id = ? LIMIT 1");
+                $stmt = $pdo->prepare("SELECT expo_push_token FROM `provider_accounts` WHERE id = ? LIMIT 1");
                 $stmt->execute([$providerId]);
                 $token = trim((string)($stmt->fetchColumn() ?: ''));
                 if ($token === '' || (strpos($token, 'ExponentPushToken[') !== 0 && strpos($token, 'ExpoPushToken[') !== 0)) {
@@ -107,10 +107,10 @@ try {
 
     // Auto-heal id_verifications schema if verification_id lacks AUTO_INCREMENT / Primary Key
     try {
-        $chk = $pdo->query("SHOW COLUMNS FROM `id_verifications` WHERE `Field` = 'verification_id'")->fetch(PDO::FETCH_ASSOC);
+        $chk = $pdo->query("SHOW COLUMNS FROM `user_id_verifications` WHERE `Field` = 'verification_id'")->fetch(PDO::FETCH_ASSOC);
         if ($chk && empty($chk['Key'])) {
-            $pdo->exec("UPDATE `id_verifications` SET `verification_id` = 1 WHERE `verification_id` = 0");
-            $pdo->exec("ALTER TABLE `id_verifications` MODIFY COLUMN `verification_id` BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT, ADD PRIMARY KEY (`verification_id`)");
+            $pdo->exec("UPDATE `user_id_verifications` SET `verification_id` = 1 WHERE `verification_id` = 0");
+            $pdo->exec("ALTER TABLE `user_id_verifications` MODIFY COLUMN `verification_id` BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT, ADD PRIMARY KEY (`verification_id`)");
         }
     } catch (\Throwable $migErr) {}
 
@@ -157,14 +157,14 @@ try {
                 if (in_array($st, ['approved', 'pending', 'rejected'])) {
                     $srv_id = (int) $_POST['toggle_service_id'];
                     $active_val = ($st === 'approved') ? 1 : 0;
-                    $pdo->prepare("UPDATE `serveasy-services` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $srv_id]);
+                    $pdo->prepare("UPDATE `service_catalog` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $srv_id]);
 
                     if ($st === 'approved') {
-                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `serveasy-services` WHERE id=?");
+                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `service_catalog` WHERE id=?");
                         $p_id_stmt->execute([$srv_id]);
                         $prov_id = $p_id_stmt->fetchColumn();
                         if ($prov_id) {
-                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
+                            $pdo->prepare("UPDATE `provider_accounts` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
                         }
                     }
                     header('Content-Type: application/json');
@@ -186,9 +186,9 @@ try {
 
         // Fetch provider info
         $p_stmt = $pdo->prepare("SELECT sp.id, COALESCE(pp.full_name, 'Service Provider') AS full_name, sp.email as email_address, sp.phone as phone_number, sp.is_active, sp.verified_status, sp.created_at, COALESCE(c.company_name, '') as company_name 
-                                 FROM `serveasy-providers` sp 
+                                 FROM `provider_accounts` sp 
                                  LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id 
-                                 LEFT JOIN `serveasy-company` c ON c.provider_id = sp.id 
+                                 LEFT JOIN `provider_companies` c ON c.provider_id = sp.id 
                                  WHERE sp.id = ? LIMIT 1");
         $p_stmt->execute([$provider_id]);
         $provider = $p_stmt->fetch(PDO::FETCH_ASSOC);
@@ -203,8 +203,8 @@ try {
 
         // Services query
         $s_stmt = $pdo->prepare("SELECT s.*, sub.name as subcategory_name 
-                                 FROM `serveasy-services` s 
-                                 LEFT JOIN `serveasy-subcategories` sub ON s.subcategory_id = sub.id 
+                                 FROM `service_catalog` s 
+                                 LEFT JOIN `service_subcategories` sub ON s.subcategory_id = sub.id 
                                  WHERE s.provider_id = ? 
                                  ORDER BY s.id DESC");
         $s_stmt->execute([$provider_id]);
@@ -446,14 +446,14 @@ try {
                 $st = $_POST['new_service_status'];
                 if (in_array($st, ['approved', 'pending', 'rejected'])) {
                     $active_val = ($st === 'approved') ? 1 : 0;
-                    $pdo->prepare("UPDATE `serveasy-services` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $id]);
+                    $pdo->prepare("UPDATE `service_catalog` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $id]);
 
                     if ($st === 'approved') {
-                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `serveasy-services` WHERE id=?");
+                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `service_catalog` WHERE id=?");
                         $p_id_stmt->execute([$id]);
                         $prov_id = $p_id_stmt->fetchColumn();
                         if ($prov_id) {
-                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
+                            $pdo->prepare("UPDATE `provider_accounts` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
                         }
                     }
                 }
@@ -480,7 +480,7 @@ try {
                 $st = $_POST['new_user_status'];
                 if (in_array($st, ['active', 'inactive'])) {
                     $val = $st === 'active' ? 1 : 0;
-                    $pdo->prepare("UPDATE site_user SET is_active=? WHERE id=?")->execute([$val, $id]);
+                    $pdo->prepare("UPDATE user_accounts SET is_active=? WHERE id=?")->execute([$val, $id]);
                 }
             }
             if (isset($_POST['toggle_dealer_verification_id'], $_POST['new_verification_status'])) {
@@ -491,13 +491,13 @@ try {
 
                 if ($dealer_id && in_array($new_status, ['approved', 'rejected'])) {
                     $active_val = ($new_status === 'approved') ? 1 : 0;
-                    $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ?, is_active = ? WHERE id = ?")->execute([$new_status, $active_val, $dealer_id]);
+                    $pdo->prepare("UPDATE `provider_accounts` SET verified_status = ?, is_active = ? WHERE id = ?")->execute([$new_status, $active_val, $dealer_id]);
 
-                    $v_check = $pdo->prepare("SELECT verification_id FROM id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
+                    $v_check = $pdo->prepare("SELECT verification_id FROM user_id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
                     $v_check->execute([$dealer_id]);
                     $v_id = $v_check->fetchColumn();
                     if ($v_id) {
-                        $pdo->prepare("UPDATE id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
+                        $pdo->prepare("UPDATE user_id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
                     }
                     if ($new_status === 'approved') {
                         sendProviderApprovalPush(
@@ -519,8 +519,8 @@ try {
                 $st = $_POST['new_dealer_status'];
                 if (in_array($st, ['active', 'inactive'])) {
                     $val = $st === 'active' ? 1 : 0;
-                    // Update serveasy-providers.is_active (sp.id matches dealer row id)
-                    $pdo->prepare("UPDATE `serveasy-providers` SET is_active=? WHERE id=?")->execute([$val, $id]);
+                    // Update provider_accounts.is_active (sp.id matches dealer row id)
+                    $pdo->prepare("UPDATE `provider_accounts` SET is_active=? WHERE id=?")->execute([$val, $id]);
                 }
             }
             header('Content-Type: application/json');
@@ -532,15 +532,15 @@ try {
             $rows = $pdo->query("SELECT * FROM admin_users WHERE role='admin' ORDER BY admin_id DESC")->fetchAll(PDO::FETCH_ASSOC);
         elseif ($type === 'dealer')
             // Service providers live in serveasy-providers
-            $rows = $pdo->query("SELECT sp.id, COALESCE(pp.full_name, 'Service Provider') AS full_name, sp.email as email_address, sp.phone as phone_number, COALESCE(sp.location_address, (SELECT address FROM `service_providers_address` WHERE provider_id = sp.id ORDER BY is_default DESC, id DESC LIMIT 1), '') as location_address, COALESCE(c.company_name, '') as company_name, sp.is_active, sp.verified_status, sp.created_at, (SELECT verification_id FROM id_verifications WHERE user_id = sp.id ORDER BY verification_id DESC LIMIT 1) as latest_verification_id, (SELECT verification_status FROM id_verifications WHERE user_id = sp.id ORDER BY verification_id DESC LIMIT 1) as latest_verification_status FROM `serveasy-providers` sp LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN `serveasy-company` c ON c.provider_id = sp.id ORDER BY sp.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT sp.id, COALESCE(pp.full_name, 'Service Provider') AS full_name, sp.email as email_address, sp.phone as phone_number, COALESCE(sp.location_address, (SELECT address FROM `provider_addresses` WHERE provider_id = sp.id ORDER BY is_default DESC, id DESC LIMIT 1), '') as location_address, COALESCE(c.company_name, '') as company_name, sp.is_active, sp.verified_status, sp.created_at, (SELECT verification_id FROM user_id_verifications WHERE user_id = sp.id ORDER BY verification_id DESC LIMIT 1) as latest_verification_id, (SELECT verification_status FROM user_id_verifications WHERE user_id = sp.id ORDER BY verification_id DESC LIMIT 1) as latest_verification_status FROM `provider_accounts` sp LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN `provider_companies` c ON c.provider_id = sp.id ORDER BY sp.id DESC")->fetchAll(PDO::FETCH_ASSOC);
         elseif ($type === 'user')
-            $rows = $pdo->query("SELECT * FROM site_user ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT * FROM user_accounts ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
         elseif ($type === 'verification')
-            $rows = $pdo->query("SELECT iv.*, COALESCE(pp.full_name, su.full_name, 'Service Provider') as full_name, COALESCE(sp.email, su.email_address) as email_address, COALESCE(sp.phone, su.phone_number) as phone_number, IF(sp.id IS NOT NULL, 'provider', 'user') as user_role FROM id_verifications iv LEFT JOIN site_user su ON iv.user_id = su.id LEFT JOIN `serveasy-providers` sp ON iv.user_id = sp.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id WHERE (sp.id IS NOT NULL OR su.id IS NOT NULL) ORDER BY iv.verification_id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT iv.*, COALESCE(pp.full_name, su.full_name, 'Service Provider') as full_name, COALESCE(sp.email, su.email_address) as email_address, COALESCE(sp.phone, su.phone_number) as phone_number, IF(sp.id IS NOT NULL, 'provider', 'user') as user_role FROM user_id_verifications iv LEFT JOIN user_accounts su ON iv.user_id = su.id LEFT JOIN `provider_accounts` sp ON iv.user_id = sp.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id WHERE (sp.id IS NOT NULL OR su.id IS NOT NULL) ORDER BY iv.verification_id DESC")->fetchAll(PDO::FETCH_ASSOC);
         elseif ($type === 'service')
-            $rows = $pdo->query("SELECT s.*, COALESCE(c.company_name, pp.full_name, '') as business_name, p.email as email_address, sub.name as subcategory_name FROM `serveasy-services` s JOIN `serveasy-providers` p ON s.provider_id = p.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = p.id LEFT JOIN `serveasy-company` c ON c.provider_id = p.id LEFT JOIN `serveasy-subcategories` sub ON s.subcategory_id = sub.id ORDER BY s.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT s.*, COALESCE(c.company_name, pp.full_name, '') as business_name, p.email as email_address, sub.name as subcategory_name FROM `service_catalog` s JOIN `provider_accounts` p ON s.provider_id = p.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = p.id LEFT JOIN `provider_companies` c ON c.provider_id = p.id LEFT JOIN `service_subcategories` sub ON s.subcategory_id = sub.id ORDER BY s.id DESC")->fetchAll(PDO::FETCH_ASSOC);
         elseif ($type === 'maid_profiles')
-            $rows = $pdo->query("SELECT mp.*, COALESCE(c.company_name, mp.full_name, '') as company_name, sp.phone as provider_phone FROM `provider_profiles` mp JOIN `serveasy-providers` sp ON mp.provider_id = sp.id LEFT JOIN `serveasy-company` c ON c.provider_id = sp.id ORDER BY mp.id DESC")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $pdo->query("SELECT mp.*, COALESCE(c.company_name, mp.full_name, '') as company_name, sp.phone as provider_phone FROM `provider_profiles` mp JOIN `provider_accounts` sp ON mp.provider_id = sp.id LEFT JOIN `provider_companies` c ON c.provider_id = sp.id ORDER BY mp.id DESC")->fetchAll(PDO::FETCH_ASSOC);
 
         $config = [
             'admin' => ['label' => 'Admins', 'icon' => 'fa-user-shield', 'id_col' => 'admin_id'],
@@ -689,9 +689,9 @@ try {
                                         if ($sp_pid > 0) {
                                             $subs_stmt = $pdo->prepare("
                                                 SELECT DISTINCT sc.name
-                                                FROM `serveasy-services` s
-                                                JOIN `serveasy-subcategories` sc ON s.subcategory_id = sc.id
-                                                JOIN `serveasy-categories` c ON sc.category_id = c.id
+                                                FROM `service_catalog` s
+                                                JOIN `service_subcategories` sc ON s.subcategory_id = sc.id
+                                                JOIN `service_categories` c ON sc.category_id = c.id
                                                 WHERE s.provider_id = ? AND c.slug = 'personal-staff-&-maids'
                                             ");
                                             $subs_stmt->execute([$sp_pid]);
@@ -931,14 +931,14 @@ try {
                 if (in_array($st, ['approved', 'pending', 'rejected'])) {
                     $srv_id = (int) $_POST['toggle_service_id'];
                     $active_val = ($st === 'approved') ? 1 : 0;
-                    $pdo->prepare("UPDATE `serveasy-services` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $srv_id]);
+                    $pdo->prepare("UPDATE `service_catalog` SET approval_status=?, is_active=? WHERE id=?")->execute([$st, $active_val, $srv_id]);
 
                     if ($st === 'approved') {
-                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `serveasy-services` WHERE id=?");
+                        $p_id_stmt = $pdo->prepare("SELECT provider_id FROM `service_catalog` WHERE id=?");
                         $p_id_stmt->execute([$srv_id]);
                         $prov_id = $p_id_stmt->fetchColumn();
                         if ($prov_id) {
-                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
+                            $pdo->prepare("UPDATE `provider_accounts` SET verified_status='approved', is_active=1 WHERE id=?")->execute([$prov_id]);
                         }
                     }
                 }
@@ -956,13 +956,13 @@ try {
 
                     if ($dealer_id && in_array($new_status, ['approved', 'rejected'])) {
                         $active_val = ($new_status === 'approved') ? 1 : 0;
-                        $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ?, is_active = ? WHERE id = ?")->execute([$new_status, $active_val, $dealer_id]);
+                        $pdo->prepare("UPDATE `provider_accounts` SET verified_status = ?, is_active = ? WHERE id = ?")->execute([$new_status, $active_val, $dealer_id]);
 
-                        $v_check = $pdo->prepare("SELECT verification_id FROM id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
+                        $v_check = $pdo->prepare("SELECT verification_id FROM user_id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
                         $v_check->execute([$dealer_id]);
                         $v_id = $v_check->fetchColumn();
                         if ($v_id) {
-                            $pdo->prepare("UPDATE id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
+                            $pdo->prepare("UPDATE user_id_verifications SET verification_status = ?, rejection_reason = ?, verified_by = ?, verified_at = NOW() WHERE verification_id = ?")->execute([$new_status, ($new_status === 'rejected' && $rej_reason) ? $rej_reason : null, $admin_id, $v_id]);
                         }
                         if ($new_status === 'approved') {
                             sendProviderApprovalPush(
@@ -983,7 +983,7 @@ try {
                     $st = $_POST['new_dealer_status'];
                     if (in_array($st, ['active', 'inactive'])) {
                         $val = $st === 'active' ? 1 : 0;
-                        $pdo->prepare("UPDATE `serveasy-providers` SET is_active=? WHERE id=?")->execute([$val, (int) $_POST['toggle_dealer_id']]);
+                        $pdo->prepare("UPDATE `provider_accounts` SET is_active=? WHERE id=?")->execute([$val, (int) $_POST['toggle_dealer_id']]);
                     }
                 }
                 if (isset($_POST['action']) && $_POST['action'] === 'save_edit') {
@@ -991,18 +991,18 @@ try {
                     $full_name    = $_POST['full_name'] ?? '';
                     $phone_number = $_POST['phone_number'] ?? '';
                     $email_address = $_POST['email_address'] ?? '';
-                    $pdo->prepare("UPDATE `serveasy-providers` SET full_name=?, phone=?, email=? WHERE id=?")->execute([$full_name, $phone_number, $email_address, $id]);
+                    $pdo->prepare("UPDATE `provider_accounts` SET full_name=?, phone=?, email=? WHERE id=?")->execute([$full_name, $phone_number, $email_address, $id]);
                 }
                 if (isset($_POST['action']) && $_POST['action'] === 'delete_record') {
                     $id = (int)($_POST['id'] ?? 0);
-                    $pdo->prepare("DELETE FROM `serveasy-providers` WHERE id=?")->execute([$id]);
+                    $pdo->prepare("DELETE FROM `provider_accounts` WHERE id=?")->execute([$id]);
                 }
             } elseif ($type === 'user') {
                 if (isset($_POST['toggle_user_id'], $_POST['new_user_status'])) {
                     $st = $_POST['new_user_status'];
                     if (in_array($st, ['active', 'inactive'])) {
                         $val = $st === 'active' ? 1 : 0;
-                        $pdo->prepare("UPDATE site_user SET is_active=? WHERE id=?")->execute([$val, (int) $_POST['toggle_user_id']]);
+                        $pdo->prepare("UPDATE user_accounts SET is_active=? WHERE id=?")->execute([$val, (int) $_POST['toggle_user_id']]);
                     }
                 }
                 if (isset($_POST['action']) && $_POST['action'] === 'save_edit') {
@@ -1010,11 +1010,11 @@ try {
                     $full_name = $_POST['full_name'] ?? '';
                     $phone_number = $_POST['phone_number'] ?? '';
                     $email_address = $_POST['email_address'] ?? '';
-                    $pdo->prepare("UPDATE site_user SET full_name=?, phone_number=?, email_address=? WHERE id=?")->execute([$full_name, $phone_number, $email_address, $id]);
+                    $pdo->prepare("UPDATE user_accounts SET full_name=?, phone_number=?, email_address=? WHERE id=?")->execute([$full_name, $phone_number, $email_address, $id]);
                 }
                 if (isset($_POST['action']) && $_POST['action'] === 'delete_record') {
                     $id = (int)($_POST['id'] ?? 0);
-                    $pdo->prepare("DELETE FROM site_user WHERE id=?")->execute([$id]);
+                    $pdo->prepare("DELETE FROM user_accounts WHERE id=?")->execute([$id]);
                 }
             } elseif ($type === 'verification') {
                 $v_id = (int)($_POST['verification_id'] ?? 0);
@@ -1024,7 +1024,7 @@ try {
                 
                 if ($v_id && in_array($status_input, ['approved', 'rejected'])) {
                     $upd_stmt = $pdo->prepare("
-                        UPDATE id_verifications 
+                        UPDATE user_id_verifications 
                         SET verification_status = ?, 
                             rejection_reason = ?, 
                             admin_notes = ?, 
@@ -1041,12 +1041,12 @@ try {
                     ]);
 
                     // Sync verified_status to serveasy-providers if needed
-                    $u_stmt = $pdo->prepare("SELECT user_id FROM id_verifications WHERE verification_id = ?");
+                    $u_stmt = $pdo->prepare("SELECT user_id FROM user_id_verifications WHERE verification_id = ?");
                     $u_stmt->execute([$v_id]);
                     $uid = $u_stmt->fetchColumn();
                     if ($uid) {
                         if ($status_input === 'approved') {
-                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ?, is_active = 1 WHERE id = ?")->execute([$status_input, $uid]);
+                            $pdo->prepare("UPDATE `provider_accounts` SET verified_status = ?, is_active = 1 WHERE id = ?")->execute([$status_input, $uid]);
                             sendProviderApprovalPush(
                                 $pdo,
                                 (int)$uid,
@@ -1056,7 +1056,7 @@ try {
                             );
                             sendProviderIdApprovalEmail($pdo, (int)$uid);
                         } else {
-                            $pdo->prepare("UPDATE `serveasy-providers` SET verified_status = ? WHERE id = ?")->execute([$status_input, $uid]);
+                            $pdo->prepare("UPDATE `provider_accounts` SET verified_status = ? WHERE id = ?")->execute([$status_input, $uid]);
                         }
                     }
                     
@@ -1082,7 +1082,7 @@ try {
                         $p_id
                     ]);
 
-                    // Keep Personal Staff & Maids entries in `serveasy-services` synced with profile approval status
+                    // Keep Personal Staff & Maids entries in `service_catalog` synced with profile approval status
                     $mpProvStmt = $pdo->prepare("SELECT provider_id FROM `provider_profiles` WHERE id = ? LIMIT 1");
                     $mpProvStmt->execute([$p_id]);
                     $mpProviderId = (int)$mpProvStmt->fetchColumn();
@@ -1090,9 +1090,9 @@ try {
                         $srvStatus = strtolower($status_input) === 'approved' ? 'approved' : (strtolower($status_input) === 'rejected' ? 'rejected' : 'pending');
                         $srvActive = ($srvStatus === 'approved') ? 1 : 0;
                         $pdo->prepare("
-                            UPDATE `serveasy-services` s
-                            JOIN `serveasy-subcategories` sc ON s.subcategory_id = sc.id
-                            JOIN `serveasy-categories` c ON sc.category_id = c.id
+                            UPDATE `service_catalog` s
+                            JOIN `service_subcategories` sc ON s.subcategory_id = sc.id
+                            JOIN `service_categories` c ON sc.category_id = c.id
                             SET s.approval_status = ?, s.is_active = ?
                             WHERE s.provider_id = ? AND c.slug = 'personal-staff-&-maids'
                         ")->execute([$srvStatus, $srvActive, $mpProviderId]);
@@ -1178,7 +1178,7 @@ try {
         $ver_info = null;
 
         if ($is_verification) {
-            $stmt = $pdo->prepare("SELECT v.*, COALESCE(pp.full_name, u.full_name, 'Service Provider') as full_name, COALESCE(sp.email, u.email_address) as email_address, COALESCE(sp.phone, u.phone_number) as phone_number, IF(sp.id IS NOT NULL, 'Service Provider', 'User') as user_role, a.username as approved_by_name FROM id_verifications v LEFT JOIN site_user u ON v.user_id = u.id LEFT JOIN `serveasy-providers` sp ON v.user_id = sp.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN admin_users a ON v.verified_by = a.admin_id WHERE v.verification_id = ?");
+            $stmt = $pdo->prepare("SELECT v.*, COALESCE(pp.full_name, u.full_name, 'Service Provider') as full_name, COALESCE(sp.email, u.email_address) as email_address, COALESCE(sp.phone, u.phone_number) as phone_number, IF(sp.id IS NOT NULL, 'Service Provider', 'User') as user_role, a.username as approved_by_name FROM user_id_verifications v LEFT JOIN user_accounts u ON v.user_id = u.id LEFT JOIN `provider_accounts` sp ON v.user_id = sp.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN admin_users a ON v.verified_by = a.admin_id WHERE v.verification_id = ?");
             $stmt->execute([$id]);
             $ver = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$ver) {
@@ -1197,8 +1197,8 @@ try {
             $role = $ver['user_role'] ?? 'User';
             $name = htmlspecialchars($ver['full_name'] ?? $ver['email_address'] ?? $ver['phone_number'] ?? 'User');
         } elseif ($is_dealer) {
-            // Fetch from serveasy-providers — id is the serveasy-providers.id
-            $stmt = $pdo->prepare("SELECT sp.*, COALESCE(pp.full_name, 'Service Provider') AS full_name, sp.email as email_address, sp.phone as phone_number, COALESCE(c.company_name, '') as company_name FROM `serveasy-providers` sp LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN `serveasy-company` c ON c.provider_id = sp.id WHERE sp.id = ? LIMIT 1");
+            // Fetch from provider_accounts — id is the serveasy-providers.id
+            $stmt = $pdo->prepare("SELECT sp.*, COALESCE(pp.full_name, 'Service Provider') AS full_name, sp.email as email_address, sp.phone as phone_number, COALESCE(c.company_name, '') as company_name FROM `provider_accounts` sp LEFT JOIN `provider_profiles` pp ON pp.provider_id = sp.id LEFT JOIN `provider_companies` c ON c.provider_id = sp.id WHERE sp.id = ? LIMIT 1");
             $stmt->execute([$id]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$user) {
@@ -1212,7 +1212,7 @@ try {
             $admin = $user;
             $admin['admin_id'] = $user['id']; // map for html template
 
-            $v_stmt = $pdo->prepare("SELECT * FROM id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
+            $v_stmt = $pdo->prepare("SELECT * FROM user_id_verifications WHERE user_id = ? ORDER BY verification_id DESC LIMIT 1");
             $v_stmt->execute([$user['id']]);
             $ver_doc = $v_stmt->fetch(PDO::FETCH_ASSOC);
             if ($ver_doc) {
@@ -1221,7 +1221,7 @@ try {
                 $ver_info = ['verification_status' => $user['verified_status'] ?? 'pending', 'verification_id' => 0];
             }
         } elseif ($is_service) {
-            $stmt = $pdo->prepare("SELECT s.*, COALESCE(c.company_name, pp.full_name, '') as business_name, p.email as email_address, sub.name as subcategory_name FROM `serveasy-services` s JOIN `serveasy-providers` p ON s.provider_id = p.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = p.id LEFT JOIN `serveasy-company` c ON c.provider_id = p.id LEFT JOIN `serveasy-subcategories` sub ON s.subcategory_id = sub.id WHERE s.id = ? LIMIT 1");
+            $stmt = $pdo->prepare("SELECT s.*, COALESCE(c.company_name, pp.full_name, '') as business_name, p.email as email_address, sub.name as subcategory_name FROM `service_catalog` s JOIN `provider_accounts` p ON s.provider_id = p.id LEFT JOIN `provider_profiles` pp ON pp.provider_id = p.id LEFT JOIN `provider_companies` c ON c.provider_id = p.id LEFT JOIN `service_subcategories` sub ON s.subcategory_id = sub.id WHERE s.id = ? LIMIT 1");
             $stmt->execute([$id]);
             $service = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$service) {
@@ -1233,7 +1233,7 @@ try {
             $role = 'Service';
             $name = htmlspecialchars($service['name']);
         } elseif ($is_site_user) {
-            $stmt = $pdo->prepare("SELECT * FROM site_user WHERE id = ? LIMIT 1");
+            $stmt = $pdo->prepare("SELECT * FROM user_accounts WHERE id = ? LIMIT 1");
             $stmt->execute([$id]);
             $user = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$user) {
@@ -1250,8 +1250,8 @@ try {
             $stmt = $pdo->prepare("
                 SELECT mp.*, COALESCE(c.company_name, mp.full_name) as company_name, sp.phone as provider_phone, sp.email as provider_email
                 FROM `provider_profiles` mp
-                JOIN `serveasy-providers` sp ON mp.provider_id = sp.id
-                LEFT JOIN `serveasy-company` c ON c.provider_id = sp.id
+                JOIN `provider_accounts` sp ON mp.provider_id = sp.id
+                LEFT JOIN `provider_companies` c ON c.provider_id = sp.id
                 WHERE mp.id = ?
             ");
             $stmt->execute([$id]);
@@ -1276,9 +1276,9 @@ try {
             if ($profProviderId > 0) {
                 $subs_stmt = $pdo->prepare("
                     SELECT DISTINCT sc.id, sc.name
-                    FROM `serveasy-services` s
-                    JOIN `serveasy-subcategories` sc ON s.subcategory_id = sc.id
-                    JOIN `serveasy-categories` c ON sc.category_id = c.id
+                    FROM `service_catalog` s
+                    JOIN `service_subcategories` sc ON s.subcategory_id = sc.id
+                    JOIN `service_categories` c ON sc.category_id = c.id
                     WHERE s.provider_id = ? AND c.slug = 'personal-staff-&-maids'
                 ");
                 $subs_stmt->execute([$profProviderId]);
@@ -2111,7 +2111,7 @@ try {
                             if (!empty($user['id'])):
                                 $provider_id = (int)$user['id'];
                                 if ($provider_id):
-                                    $services_stmt = $pdo->prepare("SELECT * FROM `serveasy-services` WHERE provider_id = ? ORDER BY id DESC");
+                                    $services_stmt = $pdo->prepare("SELECT * FROM `service_catalog` WHERE provider_id = ? ORDER BY id DESC");
                                     $services_stmt->execute([$provider_id]);
                                     $provider_services = $services_stmt->fetchAll(PDO::FETCH_ASSOC);
                             ?>
@@ -2311,11 +2311,11 @@ try {
 
     // Live counts for KPI cards & topbar
     $cnt_admin = $is_super_admin ? $pdo->query("SELECT COUNT(*) FROM admin_users WHERE role='admin'")->fetchColumn() : 0;
-    $cnt_dealer = $pdo->query("SELECT COUNT(*) FROM `serveasy-providers`")->fetchColumn();
-    $cnt_user = $pdo->query("SELECT COUNT(*) FROM site_user")->fetchColumn();
-    $cnt_verifications = $pdo->query("SELECT COUNT(*) FROM id_verifications iv LEFT JOIN site_user su ON iv.user_id = su.id LEFT JOIN `serveasy-providers` sp ON iv.user_id = sp.id WHERE iv.verification_status='pending' AND (sp.id IS NOT NULL OR su.id IS NOT NULL)")->fetchColumn();
-    $cnt_blogs = $pdo->query("SELECT COUNT(*) FROM blog_posts")->fetchColumn();
-    $cnt_categories = $pdo->query("SELECT COUNT(*) FROM `serveasy-categories`")->fetchColumn();
+    $cnt_dealer = $pdo->query("SELECT COUNT(*) FROM `provider_accounts`")->fetchColumn();
+    $cnt_user = $pdo->query("SELECT COUNT(*) FROM user_accounts")->fetchColumn();
+    $cnt_verifications = $pdo->query("SELECT COUNT(*) FROM user_id_verifications iv LEFT JOIN user_accounts su ON iv.user_id = su.id LEFT JOIN `provider_accounts` sp ON iv.user_id = sp.id WHERE iv.verification_status='pending' AND (sp.id IS NOT NULL OR su.id IS NOT NULL)")->fetchColumn();
+    $cnt_blogs = $pdo->query("SELECT COUNT(*) FROM admin_blog_posts")->fetchColumn();
+    $cnt_categories = $pdo->query("SELECT COUNT(*) FROM `service_categories`")->fetchColumn();
 
 } catch (PDOException $e) {
     die("Database error: " . $e->getMessage());

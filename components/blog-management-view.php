@@ -72,13 +72,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
         if ($blog_id > 0) {
             // Update existing post
             // Check if slug is unique (excluding current)
-            $check = $pdo->prepare("SELECT id FROM blog_posts WHERE slug = ? AND id != ? LIMIT 1");
+            $check = $pdo->prepare("SELECT id FROM admin_blog_posts WHERE slug = ? AND id != ? LIMIT 1");
             $check->execute([$base_slug, $blog_id]);
             $slug = $check->fetchColumn() ? ($base_slug . '-' . $blog_id) : $base_slug;
 
             // Retain existing image if no new image uploaded or specified
             if (empty($_FILES['featured_image_file']['name']) && empty($image_url)) {
-                $img_stmt = $pdo->prepare("SELECT featured_image FROM blog_posts WHERE id = ?");
+                $img_stmt = $pdo->prepare("SELECT featured_image FROM admin_blog_posts WHERE id = ?");
                 $img_stmt->execute([$blog_id]);
                 $existing_img = $img_stmt->fetchColumn();
                 if (!empty($existing_img)) {
@@ -87,7 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
             }
 
             $stmt = $pdo->prepare("
-                UPDATE blog_posts
+                UPDATE admin_blog_posts
                 SET title = :title,
                     slug = :slug,
                     category = :category,
@@ -121,12 +121,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
             exit;
         } else {
             // Insert new post
-            $check = $pdo->prepare("SELECT id FROM blog_posts WHERE slug = ? LIMIT 1");
+            $check = $pdo->prepare("SELECT id FROM admin_blog_posts WHERE slug = ? LIMIT 1");
             $check->execute([$base_slug]);
             $slug = $check->fetchColumn() ? ($base_slug . '-' . time()) : $base_slug;
 
             $stmt = $pdo->prepare("
-                INSERT INTO blog_posts
+                INSERT INTO admin_blog_posts
                 (title, slug, category, excerpt, content, featured_image, author_name, author_role, tags, read_time, status, created_by_admin_id)
                 VALUES
                 (:title, :slug, :category, :excerpt, :content, :image, :author, :role, :tags, :read_time, :status, :admin_id)
@@ -156,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
         $id = (int)($_POST['id'] ?? 0);
         $new_status = in_array($_POST['status'] ?? '', ['published', 'draft']) ? $_POST['status'] : 'published';
         if ($id > 0) {
-            $stmt = $pdo->prepare("UPDATE blog_posts SET status = ? WHERE id = ?");
+            $stmt = $pdo->prepare("UPDATE admin_blog_posts SET status = ? WHERE id = ?");
             $stmt->execute([$new_status, $id]);
             echo json_encode(['ok' => true, 'message' => "Post status updated to {$new_status}!"]);
             exit;
@@ -167,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
     if ($action === 'delete_blog') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id > 0) {
-            $stmt = $pdo->prepare("DELETE FROM blog_posts WHERE id = ?");
+            $stmt = $pdo->prepare("DELETE FROM admin_blog_posts WHERE id = ?");
             $stmt->execute([$id]);
             echo json_encode(['ok' => true, 'message' => 'Blog post deleted permanently.']);
             exit;
@@ -177,7 +177,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['blog_action'])) {
     // 4. Fetch Single Blog Post for Edit
     if ($action === 'get_blog') {
         $id = (int)($_POST['id'] ?? 0);
-        $stmt = $pdo->prepare("SELECT * FROM blog_posts WHERE id = ? LIMIT 1");
+        $stmt = $pdo->prepare("SELECT * FROM admin_blog_posts WHERE id = ? LIMIT 1");
         $stmt->execute([$id]);
         $post = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($post) {
@@ -200,10 +200,10 @@ $stats = $pdo->query("
         SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draft_posts,
         COALESCE(SUM(views), 0) as total_views,
         COALESCE(SUM(likes), 0) as total_likes
-    FROM blog_posts
+    FROM admin_blog_posts
 ")->fetch(PDO::FETCH_ASSOC);
 
-$blogs = $pdo->query("SELECT * FROM blog_posts ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
+$blogs = $pdo->query("SELECT * FROM admin_blog_posts ORDER BY id DESC")->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <!-- BLOG MANAGEMENT INTERFACE -->

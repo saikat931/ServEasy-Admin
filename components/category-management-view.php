@@ -2,7 +2,7 @@
 /**
  * ServEasy Category & Subcategory Management Component
  * Reusable across Admin Dashboard and Superadmin Dashboard
- * Targets: `serveasy-categories` and `serveasy-subcategories`
+ * Targets: `service_categories` and `service_subcategories`
  */
 
 if (!isset($pdo)) {
@@ -35,11 +35,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE `serveasy-categories` SET `is_active` = ? WHERE `id` = ?");
+            $stmt = $pdo->prepare("UPDATE `service_categories` SET `is_active` = ? WHERE `id` = ?");
             $stmt->execute([$new_status, $cat_id]);
 
             // Re-fetch category name
-            $name_stmt = $pdo->prepare("SELECT `name` FROM `serveasy-categories` WHERE `id` = ?");
+            $name_stmt = $pdo->prepare("SELECT `name` FROM `service_categories` WHERE `id` = ?");
             $name_stmt->execute([$cat_id]);
             $cat_name = $name_stmt->fetchColumn() ?: "Category #{$cat_id}";
 
@@ -65,11 +65,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE `serveasy-subcategories` SET `is_active` = ? WHERE `id` = ?");
+            $stmt = $pdo->prepare("UPDATE `service_subcategories` SET `is_active` = ? WHERE `id` = ?");
             $stmt->execute([$new_status, $sub_id]);
 
             // Re-fetch subcategory name and category_id
-            $name_stmt = $pdo->prepare("SELECT `name`, `category_id` FROM `serveasy-subcategories` WHERE `id` = ?");
+            $name_stmt = $pdo->prepare("SELECT `name`, `category_id` FROM `service_subcategories` WHERE `id` = ?");
             $name_stmt->execute([$sub_id]);
             $sub_row = $name_stmt->fetch(PDO::FETCH_ASSOC);
             $sub_name = $sub_row['name'] ?? "Subcategory #{$sub_id}";
@@ -98,7 +98,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE `serveasy-subcategories` SET `is_active` = ? WHERE `category_id` = ?");
+            $stmt = $pdo->prepare("UPDATE `service_subcategories` SET `is_active` = ? WHERE `category_id` = ?");
             $stmt->execute([$new_status, $cat_id]);
             $affected = $stmt->rowCount();
 
@@ -126,7 +126,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE `serveasy-categories` SET `name` = ?, `slug` = ?, `icon_class` = ? WHERE `id` = ?");
+            $stmt = $pdo->prepare("UPDATE `service_categories` SET `name` = ?, `slug` = ?, `icon_class` = ? WHERE `id` = ?");
             $stmt->execute([$name, $slug, $icon, $cat_id]);
 
             echo json_encode(['ok' => true, 'message' => "Category \"{$name}\" updated successfully."]);
@@ -145,7 +145,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
                 exit;
             }
 
-            $stmt = $pdo->prepare("UPDATE `serveasy-subcategories` SET `name` = ?, `slug` = ?, `icon_class` = ? WHERE `id` = ?");
+            $stmt = $pdo->prepare("UPDATE `service_subcategories` SET `name` = ?, `slug` = ?, `icon_class` = ? WHERE `id` = ?");
             $stmt->execute([$name, $slug, $icon, $sub_id]);
 
             echo json_encode(['ok' => true, 'message' => "Subcategory \"{$name}\" updated successfully."]);
@@ -163,7 +163,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['cat_action'])
 // ── GET View: Query Categories, Subcategories, and Service Counts ───────
 try {
     // 1. All Categories
-    $cat_stmt = $pdo->query("SELECT * FROM `serveasy-categories` ORDER BY `id` ASC");
+    $cat_stmt = $pdo->query("SELECT * FROM `service_categories` ORDER BY `id` ASC");
     $categories = $cat_stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 
     // 2. Subcategories with service count
@@ -173,9 +173,9 @@ try {
             c.name AS category_name,
             c.is_active AS category_active,
             COUNT(s.id) AS service_count
-        FROM `serveasy-subcategories` sub
-        LEFT JOIN `serveasy-categories` c ON sub.category_id = c.id
-        LEFT JOIN `serveasy-services` s ON s.subcategory_id = sub.id
+        FROM `service_subcategories` sub
+        LEFT JOIN `service_categories` c ON sub.category_id = c.id
+        LEFT JOIN `service_catalog` s ON s.subcategory_id = sub.id
         GROUP BY sub.id
         ORDER BY sub.category_id ASC, sub.id ASC
     ");

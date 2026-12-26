@@ -2,7 +2,7 @@
 /**
  * ServEasy Convenience Fee (Platform Fee) Management Component
  * Reusable across Admin Dashboard and Superadmin Dashboard
- * Targets: `platform_settings` and `fee_settings_logs`
+ * Targets: `admin_platform_settings` and `admin_fee_settings_logs`
  */
 
 if (!isset($pdo)) {
@@ -271,7 +271,7 @@ $updated_by  = $current_setting['updated_by'] ?? 'System';
 $updated_at  = $current_setting['updated_at'] ?? date('Y-m-d H:i:s');
 $description = $current_setting['description'] ?? 'Standard platform convenience fee for India customer bookings';
 
-// Fetch subcategories grouped by category from serveasy-services
+// Fetch subcategories grouped by category from service_catalog
 $categories_with_subs = [];
 $total_subcategories = 0;
 try {
@@ -282,8 +282,8 @@ try {
             s.slug AS sub_slug,
             c.id AS cat_id,
             c.name AS cat_name
-        FROM `serveasy-subcategories` s
-        JOIN `serveasy-categories` c ON s.category_id = c.id
+        FROM `service_subcategories` s
+        JOIN `service_categories` c ON s.category_id = c.id
         WHERE c.is_active = 1
         ORDER BY c.id ASC, s.id ASC
     ");
